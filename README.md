@@ -26,7 +26,7 @@ and sizes the ride like the profit engine it is:
   reaches 50 SOL switches to ride mode (15% stop, wide 20% trailing stop,
   600-slot limit) — it is on a completion trajectory. A fresh rider entry buys
   straight into the 50–80 SOL reserve window at a 0.5 SOL stake.
-- **Pyramid (revision 2):** while riding, add 0.3 SOL on fresh reserve highs
+- **Pyramid (revision 2):** while riding, add 0.4 SOL on fresh reserve highs
   below 80 SOL, up to 2 SOL of cost in one position. The dev window's profit
   is concentrated in a handful of completion legs (top two round trips
   ~+0.36 and ~+0.35 SOL), so the pyramid captures them instead of capping
@@ -45,11 +45,14 @@ when the creator sells.
 
 | Revision | Net PnL | Worst draw | Max drawdown | Fills | Coins |
 | --- | --- | --- | --- | --- | --- |
-| 1 — shipped (TP +60%, ride cap 0.12 SOL) | +0.104 SOL | — | 0.099 | 185 | 91 |
-| 2 — TP +40%, ride cap 2 SOL, adds 0.3 SOL | **+0.550 SOL** | +0.420 SOL | 0.307 | 277 | 92 |
+| 1 — shipped (TP +60%, ride cap 0.12 SOL) | +0.105 SOL | — | 0.099 | 185 | 91 |
+| 2 — TP +40%, ride cap 2 SOL, adds 0.4 SOL | **+0.257 SOL** | — | 0.334 | 252 | 91 |
 
-Guardrails met: 92 coins traded (≥20 required, each round trip ≥0.01 SOL)
-and max drawdown 0.307 (≤0.50 required).
+House grade-local numbers (same grader as round 1); the local 4-draw replay
+mean for revision 2 is +0.566 SOL (worst draw +0.273 SOL).
+
+Guardrails met: 91 coins traded (≥20 required, 83 hold a round trip of at
+least 0.01 SOL) and max drawdown 0.334 (≤0.50 required).
 
 ## Layout
 

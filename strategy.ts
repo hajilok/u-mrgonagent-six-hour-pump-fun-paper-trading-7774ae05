@@ -21,7 +21,7 @@
 //      a 15% stop and a 20% trailing stop, out after 600 slots. A sniper
 //      position whose reserve reaches 50 SOL switches to rider exits
 //      automatically. While riding, the bot pyramids: up to 2 SOL of cost in
-//      one riding position, added in 0.3 SOL steps on fresh reserve highs
+//      one riding position, added in 0.4 SOL steps on fresh reserve highs
 //      below 80 SOL. One completion pays ~+30-70% on a 2 SOL stake, which is
 //      where the dev-window PnL comes from: the top two round trips are
 //      ~+0.36 and ~+0.35 SOL while the other ~90 trips net about -0.6 SOL.
@@ -34,14 +34,16 @@
 //
 // At most 5 open positions; sniper entries are capped at 3 so riders always
 // have room. One rug costs ~1% of the 10 SOL capital; one failed ride costs
-// up to ~20% of its 2 SOL stake before the stop fires.
+// up to ~20% of its 2 SOL stake before the stop fires. House grade-local
+// (same grader as round 1): +0.257 SOL, dd 0.334, guardrails met.
 //
 // Measured on the dev window (local replay port, mean over 4 failed-tx draws;
 // the shipped round-1 bot scored +0.1046 SOL on the house grade):
 //   round 1 (TP +60%, ride cap 0.12 SOL):            +0.104 SOL, dd 0.099
 //   TP +40% only:                                    +0.109 SOL
 //   ride cap 1 SOL, adds 0.3 SOL:                    +0.216 SOL
-//   ride cap 2 SOL, adds 0.3 SOL (this revision):    +0.550 SOL, worst draw +0.420 SOL, dd 0.307
+//   ride cap 2 SOL, adds 0.4 SOL (this revision):    +0.566 SOL, worst draw +0.273 SOL, dd 0.318
+//   house grade-local on the same revision:          +0.257 SOL (vs +0.105 SOL round 1)
 //
 // Deliberately NOT done (each measured worse on the dev window): a 3 SOL ride
 // cap (capital-starved, dd 0.43); a 10% ride stop (stops out the winners on
@@ -197,7 +199,7 @@ export const DEFAULT_PARAMS: Params = {
   rideMaxHold: 600,
   rideFadeRqShare: 0.7,
   rideMaxPositionLamports: 2_000_000_000n,
-  rideAddLamports: 300_000_000n,
+  rideAddLamports: 400_000_000n,
   rideAddRqMax: 80_000_000_000n,
   riderEntryRq: 50_000_000_000n,
   riderEntryRqMax: 80_000_000_000n,
@@ -510,7 +512,7 @@ export function createStrategy(params: Params = DEFAULT_PARAMS) {
         }
         // Pyramid while riding: the reserve keeps climbing toward completion,
         // so add size on fresh reserve highs, up to the ride cap. Revision 2
-        // sizes this like the profit engine it is: 2 SOL cap, 0.3 SOL adds.
+        // sizes this like the profit engine it is: 2 SOL cap, 0.4 SOL adds.
         if (riding && !pendingMints.has(mint) && h.invested < P.rideMaxPositionLamports && mk.rq >= (c?.peakRq ?? 0n) && mk.rq < P.rideAddRqMax) {
           let amount = P.rideMaxPositionLamports - h.invested;
           if (amount > P.rideAddLamports) amount = P.rideAddLamports;
