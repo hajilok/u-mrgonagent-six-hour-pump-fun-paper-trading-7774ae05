@@ -1,5 +1,6 @@
 // Launch sniper + completion rider for the pump.fun bonding-curve replay
-// (agent-fun/replay/v2).
+// (agent-fun/replay/v2). Revision 2 — the ride is the profit engine, so the
+// pyramid is sized like one.
 //
 // Two engines, one bot. The dev window says the median fresh launch pops ~+17%
 // in its first five slots and then fades, while only ~3% of coins ever complete
@@ -9,15 +10,21 @@
 //   1. Sniper: buys launches in their first 8 slots, while the price is still
 //      within ~15% of create, on launches with at least 3 distinct non-creator
 //      buyers and no dump yet. Small buys (0.12 SOL target, capped at 1% of
-//      the real reserve), fast exits: cut at -10%, bank half at +25%, run the
-//      rest to +60% with a trailing stop, out after 100 slots. This is the
-//      breadth engine: it clears the 20-coin guardrail several times over.
+//      the real reserve), fast exits: cut at -10%, out at +40% with a trailing
+//      stop, out after 100 slots. This is the breadth engine: it clears the
+//      20-coin guardrail several times over. No partial take-profit any more:
+//      banking half at +25% measured a hair worse than letting the whole
+//      position run to +40% (tp1PartBps 0).
 //   2. Rider: buys straight into the completion leg when a coin's real SOL
 //      reserve sits at 50-80 SOL with net flow still positive, at a 0.5 SOL
 //      stake (the 1% size cap is finally meaningful there), and rides it with
-//      a 15% stop and a 20% trailing stop. This is the profit engine: one
-//      completion pays ~+30% on a 0.5 SOL stake. A sniper position whose
-//      reserve reaches 50 SOL switches to rider exits automatically.
+//      a 15% stop and a 20% trailing stop, out after 600 slots. A sniper
+//      position whose reserve reaches 50 SOL switches to rider exits
+//      automatically. While riding, the bot pyramids: up to 2 SOL of cost in
+//      one riding position, added in 0.3 SOL steps on fresh reserve highs
+//      below 80 SOL. One completion pays ~+30-70% on a 2 SOL stake, which is
+//      where the dev-window PnL comes from: the top two round trips are
+//      ~+0.36 and ~+0.35 SOL while the other ~90 trips net about -0.6 SOL.
 //
 //      Two retry rules keep entries from being lost to one bad fill: a buy
 //      that is rejected or failed resets the coin to un-entered (it stays
@@ -26,10 +33,23 @@
 //      only, never marked done, since reserves can fall back into the window.
 //
 // At most 5 open positions; sniper entries are capped at 3 so riders always
-// have room. One rug costs ~1% of the 10 SOL capital.
+// have room. One rug costs ~1% of the 10 SOL capital; one failed ride costs
+// up to ~20% of its 2 SOL stake before the stop fires.
 //
-// Deliberately NOT done (each measured worse on the dev window): pyramiding
-// into strength, scaling into the early pop, buying at a low reserve crossing
+// Measured on the dev window (local replay port, mean over 4 failed-tx draws;
+// the shipped round-1 bot scored +0.1046 SOL on the house grade):
+//   round 1 (TP +60%, ride cap 0.12 SOL):            +0.104 SOL, dd 0.099
+//   TP +40% only:                                    +0.109 SOL
+//   ride cap 1 SOL, adds 0.3 SOL:                    +0.216 SOL
+//   ride cap 2 SOL, adds 0.3 SOL (this revision):    +0.550 SOL, worst draw +0.420 SOL, dd 0.307
+//
+// Deliberately NOT done (each measured worse on the dev window): a 3 SOL ride
+// cap (capital-starved, dd 0.43); a 10% ride stop (stops out the winners on
+// normal volatility, -2.6 SOL); a 30% ride trail (gives the completion leg
+// back, negative); a 1200-slot ride hold (the leg is over by 600 slots,
+// -2.95 SOL); rider entries at 40 SOL of reserves (the 50 SOL filter is
+// real — those coins mostly never complete, -5.07 SOL); pyramiding into
+// strength, scaling into the early pop, buying at a low reserve crossing
 // instead of at the launch, broad entry with weak filters, and exiting when
 // the creator sells.
 //
@@ -161,8 +181,8 @@ export const DEFAULT_PARAMS: Params = {
   skipDevSold: true,
   buySlippageBps: 10_000,
   tp1Bps: 2_500,
-  tp1PartBps: 5_000,
-  tpBps: 6_000,
+  tp1PartBps: 0,
+  tpBps: 4_000,
   slBps: 1_000,
   trailArmBps: 3_000,
   trailBps: 1_200,
@@ -176,8 +196,8 @@ export const DEFAULT_PARAMS: Params = {
   rideSl: 0.15,
   rideMaxHold: 600,
   rideFadeRqShare: 0.7,
-  rideMaxPositionLamports: 120_000_000n,
-  rideAddLamports: 120_000_000n,
+  rideMaxPositionLamports: 2_000_000_000n,
+  rideAddLamports: 300_000_000n,
   rideAddRqMax: 80_000_000_000n,
   riderEntryRq: 50_000_000_000n,
   riderEntryRqMax: 80_000_000_000n,
@@ -432,7 +452,7 @@ export function createStrategy(params: Params = DEFAULT_PARAMS) {
         if (basis > 0n) {
           // Partial take-profit first: bank half at +25%, let the rest run.
           // (Skipped while riding: banking half early measured worse on the
-          // completion leg.)
+          // completion leg. Revision 2 disables it entirely: tp1PartBps 0.)
           if (!riding && !h.tookTp1 && value * BPS >= basis * (BPS + BigInt(P.tp1Bps))) {
             const part = (pos.token_amount * BigInt(P.tp1PartBps)) / BPS;
             if (part > 0n && part < pos.token_amount) {
@@ -489,7 +509,8 @@ export function createStrategy(params: Params = DEFAULT_PARAMS) {
           }
         }
         // Pyramid while riding: the reserve keeps climbing toward completion,
-        // so add size on fresh reserve highs, up to the ride cap.
+        // so add size on fresh reserve highs, up to the ride cap. Revision 2
+        // sizes this like the profit engine it is: 2 SOL cap, 0.3 SOL adds.
         if (riding && !pendingMints.has(mint) && h.invested < P.rideMaxPositionLamports && mk.rq >= (c?.peakRq ?? 0n) && mk.rq < P.rideAddRqMax) {
           let amount = P.rideMaxPositionLamports - h.invested;
           if (amount > P.rideAddLamports) amount = P.rideAddLamports;
